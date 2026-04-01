@@ -48,77 +48,62 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { MagicStick, User, Lock, Monitor, Key } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-
-// 导入咱们刚才写好的真实后端用户接口
-import { loginAPI, registerAPI } from '../api/user'
+// 假设引入了 loginAPI 和 registerAPI
+import { loginAPI, registerAPI } from '../api/user' 
 
 const router = useRouter()
-const activeRole = ref('user') // 默认停留在用户登录
-const isRegisterMode = ref(false) // 是否处于注册模式
+const isRegisterMode = ref(false)
 const loading = ref(false)
+const userForm = ref({ username: '', password: '' })
 
-// 普通用户表单
-const userForm = reactive({ username: '', password: '' })
-// 管理员表单
-const adminForm = reactive({ username: '', password: '' })
-
-// ================= 普通用户：真实数据库登录/注册 (极其丝滑版) =================
 const handleUserAction = async () => {
-  if (!userForm.username || !userForm.password) return ElMessage.warning('账号和密码不能为空哦')
+  if (!userForm.value.username || !userForm.value.password) return ElMessage.warning('账号和密码不能为空哦')
   loading.value = true
   
   try {
-    // 1. 注册逻辑
     if (isRegisterMode.value) {
-      const regRes = await registerAPI(userForm)
-      // 兼容 Axios：如果后端明确返回了失败的 code (比如 0)，手动打断
-      if (regRes && regRes.code === 0) {
-        throw new Error(regRes.msg || '注册失败，账号可能已被占用')
-      }
+      const regRes = await registerAPI(userForm.value)
+      // 注意：根据 request.js 拦截器，code===200 才会返回 data，否则抛错。
+      // 这里兼容一下旧逻辑或直接依赖拦截器抛错
+      if (regRes && regRes.code !== 200) throw new Error(regRes.msg || '注册失败')
       ElMessage.success('🎉 注册成功！正在为您自动驶入首页...')
     }
 
-    // 2. 登录逻辑 (无论是刚注册完还是直接登录，都在这里执行)
-    const loginRes = await loginAPI(userForm)
-    if (loginRes && loginRes.code === 0) {
-      throw new Error(loginRes.msg || '登录失败，账号或密码错误')
-    }
+    // 🚀 登录逻辑
+    const loginRes = await loginAPI(userForm.value)
+    // 同样，如果 code 不是 200，interceptor 已经处理了报错，能到这里说明是 200
+    // 但为了保险起见，检查数据结构
+    if (!loginRes) throw new Error('登录失败')
 
-    // 3. 暴力剥洋葱，精准提取 User 数据核心
-    let userData = loginRes;
-    
-    // 如果外面包了 axios 的 data 外壳，剥掉！
-    if (userData.data) userData = userData.data;
-    // 如果里面还包了后端 Result 的 data 外壳，再剥掉！
-    if (userData.data) userData = userData.data;
+    // 🚀 剥开后端的壳，拿到真正的 user 和 token
+    // 拦截器已经返回了 res.data，所以这里 loginRes 就是 data 部分
+    let realData = loginRes 
 
-    // 防呆终极校验：如果剥到最后还是没有 id，直接抛出异常！
-    if (!userData || !userData.id) {
-      throw new Error('解析用户数据失败，无法获取真实身份 ID！')
+    if (!realData || !realData.user || !realData.token) {
+      throw new Error('解析用户数据失败，后端未返回 Token！')
     }
     
-    // 4. 发放纯净版通行证！(存进去的绝对是干净的 {id: 1, username: '...'})
-    localStorage.setItem('echo_user', JSON.stringify(userData))
+    // 🚀 极其关键：把后端签发的 JWT Token 存进浏览器！
+    localStorage.setItem('echo_token', realData.token)
+    localStorage.setItem('echo_user', JSON.stringify(realData.user))
     
-    if (!isRegisterMode.value) {
-      ElMessage.success(`欢迎回来，${userData.username}！`)
-    }
+    if (!isRegisterMode.value) ElMessage.success(`欢迎回来，${realData.user.username}！`)
 
-    // 5. 🚀 引擎轰鸣，一脚油门推入首页！
     router.push('/')
     
   } catch (error) {
-    ElMessage.error(error.message || '操作失败，请检查账号密码')
+    // 如果是拦截器抛出的错误，message 已经显示过，这里防止重复或做额外处理
+    if (!error.message.includes('服务异常') && !error.message.includes('登录已失效')) {
+       ElMessage.error(error.message || '操作失败，请检查账号密码')
+    }
   } finally {
     loading.value = false
   }
 }
 
-// ================= 管理员：硬编码安全登录 =================
 const handleAdminLogin = () => {
   if (!adminForm.username || !adminForm.password) return ElMessage.warning('请输入管理员凭证')
   loading.value = true

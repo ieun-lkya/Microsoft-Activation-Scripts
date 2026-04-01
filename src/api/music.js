@@ -21,5 +21,15 @@ export const updateCoverAPI = (id, coverUrl) => http.post('/music/updateCover', 
 // 🚀 获取所有音乐（大厅）- 毒瘤已拔除！
 export const getMusicListAPI = () => http.get('/music/list')
 
+// 🚀 真实后端分页接口 (PageHelper)
+export const getMusicPageAPI = (pageNum, pageSize) => http.get('/music/page', { params: { pageNum, pageSize } })
+
+// 🚀 云端歌单相关接口
+export const createPlaylistAPI = (userId, name) => http.post('/playlist/create', null, { params: { userId, name } })
+export const getUserPlaylistsAPI = (userId) => http.get('/playlist/list', { params: { userId } })
+export const addMusicToPlaylistAPI = (playlistId, musicId) => http.post('/playlist/addMusic', null, { params: { playlistId, musicId } })
+export const getPlaylistMusicAPI = (playlistId) => http.get('/playlist/musicList', { params: { playlistId } })
+export const deletePlaylistAPI = (playlistId) => http.delete('/playlist/delete', { params: { playlistId } })
+
 // 🚀 呼叫 AI 场景匹配 - 毒瘤已拔除！
 export const recommendMusicAPI = (scene) => http.get('/music/ai/recommend', { params: { scene } })
